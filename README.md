@@ -2,7 +2,7 @@
 
 Create, preview and save gradients in Raycast. Copy CSS, Tailwind or SwiftUI code, or export a PNG or SVG file. Everything runs locally.
 
-[Install from the Raycast Store](https://www.raycast.com/smcnab1/gradient-generator) · macOS
+[Install from the Raycast Store](https://www.raycast.com/smcnab1/gradient-generator)
 
 ![A conic gradient preview in Raycast, with color values and copy actions](media/preview.jpg)
 
@@ -31,13 +31,13 @@ For example, try `#FF5733` and `#33C1FF` with a linear angle of `90` for a left-
 - **PNG:** an opaque image at your chosen size, with 1× or 2× pixel density.
 - **SVG:** linear and radial gradients. For conic gradients, use PNG or CSS.
 
-Exports default to `~/Downloads`; change the PNG and SVG folders in extension settings. The folder must exist. PNG output is limited to 8,192 pixels per side and 16,777,216 total pixels, including pixel density. Existing files require confirmation before replacement.
+Exports default to the Downloads folder in your home directory. Choose an existing folder for PNG and SVG exports in extension settings. PNG output is limited to 8,192 pixels per side and 16,777,216 total pixels, including pixel density. Existing files require confirmation before replacement.
 
 See [saving and export details](docs/usage.md) for labels, file limits and library recovery. Saved gradients stay in local Raycast storage; the extension does not provide cloud sync.
 
 ## Development
 
-Use macOS, Raycast, npm and Node.js 26.12.1 or newer (`.nvmrc` selects 26.12.1):
+Use Raycast, npm and Node.js 26.12.1 or newer (`.nvmrc` selects 26.12.1):
 
 ```bash
 npm ci --ignore-scripts
