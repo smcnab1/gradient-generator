@@ -27,6 +27,7 @@ test('portable filenames reject traversal, control characters and Windows device
     'x:foo.png',
     'x\u0000.png',
     'NUL.png',
+    'NUL .png',
     'COM1.png',
     'LPT¹.png',
     'x.png ',
@@ -48,18 +49,50 @@ test('portable filenames reject traversal, control characters and Windows device
   assert.throws(() => exportDirectory('relative'));
 });
 
+test('export directories preserve spaces and require a fully qualified path', () => {
+  const home = 'C:\\Users\\Sam McNab';
+  assert.equal(
+    exportDirectory(undefined, path.win32, home),
+    `${home}\\Downloads`,
+  );
+  assert.equal(
+    exportDirectory('~/My Exports', path.win32, home),
+    `${home}\\My Exports`,
+  );
+  assert.equal(
+    exportDirectory('~\\My Exports', path.win32, home),
+    `${home}\\My Exports`,
+  );
+  for (const directory of [
+    'D:/My Exports',
+    '\\\\server\\Shared Exports\\My Folder',
+  ]) {
+    assert.equal(exportDirectory(directory, path.win32, home), directory);
+  }
+  for (const directory of ['C:My Exports', '\\My Exports', '/My Exports']) {
+    assert.throws(
+      () => exportDirectory(directory, path.win32, home),
+      /absolute/,
+    );
+  }
+  assert.equal(
+    exportDirectory('~/My Exports', path.posix, '/Users/Sam McNab'),
+    '/Users/Sam McNab/My Exports',
+  );
+});
+
 test('export writes successfully; cancellation, generation failure and replacement are explicit', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'gradient-test-'));
+  const directory = await mkdtemp(path.join(tmpdir(), 'gradient export test-'));
   try {
     const options = {
       directory,
-      filename: 'test.png',
+      filename: 'Brand accent.png',
       extension: 'png' as const,
       generate: async () => Buffer.from('first'),
       confirmOverwrite: async () => false,
     };
     assert.equal(await exportFile(options), true);
-    const target = path.join(directory, 'test.png');
+    const target = path.join(directory, options.filename);
     assert.equal(
       await exportFile({
         ...options,
@@ -89,20 +122,43 @@ test('export writes successfully; cancellation, generation failure and replaceme
       true,
     );
     assert.equal(await readFile(target, 'utf8'), 'second');
-    assert.deepEqual(await readdir(directory), ['test.png']);
+    assert.deepEqual(await readdir(directory), [options.filename]);
     await assert.rejects(
       exportFile({ ...options, directory: path.join(directory, 'missing') }),
     );
     await assert.rejects(exportFile({ ...options, directory: target }));
-    await symlink(target, path.join(directory, 'alias.png'));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('export refuses a symbolic-link destination', async (context) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'gradient-test-'));
+  const target = path.join(directory, 'original.png');
+  try {
+    await writeFile(target, 'original');
+    try {
+      await symlink(target, path.join(directory, 'alias.png'));
+    } catch (error) {
+      if (
+        process.platform !== 'win32' ||
+        (error as NodeJS.ErrnoException).code !== 'EPERM'
+      )
+        throw error;
+      context.skip('Windows account cannot create symbolic links');
+      return;
+    }
     await assert.rejects(
       exportFile({
-        ...options,
+        directory,
         filename: 'alias.png',
+        extension: 'png',
+        generate: async () => 'replacement',
         confirmOverwrite: async () => true,
       }),
       /regular file/,
     );
+    assert.equal(await readFile(target, 'utf8'), 'original');
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
