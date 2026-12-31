@@ -92,6 +92,7 @@ test('Create accepts clipboard text and preserves the stop when the clipboard is
   await act(async () => paste.props.onAction());
   assert.equal(field('color-0').props.value, '#ABC');
   assert.equal(state.toasts.at(-1)?.title, 'Could Not Read Clipboard');
+  assert.equal(state.toasts.at(-1)?.message, 'Access denied');
 });
 
 test('label form stays open after cancellation or write failure, closes only on success', async () => {
