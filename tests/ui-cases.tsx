@@ -13,7 +13,7 @@ import SavedGradients from '../src/saved-gradients';
 import RandomGradient from '../src/random-gradient';
 import LabelForm from '../src/components/label-form';
 import ExportForm from '../src/components/export-form';
-import { state, reset } from './mocks/raycast';
+import { Clipboard, state, reset } from './mocks/raycast';
 import { PNG } from 'pngjs';
 import { generatePng } from '../src/lib/grad';
 import { Gradient } from '../src/types';
@@ -36,7 +36,7 @@ const tempVariable = process.platform === 'win32' ? 'TEMP' : 'TMPDIR';
 const originalTemp = process.env[tempVariable];
 let testDirectory: string;
 beforeEach(async () => {
-  testDirectory = await mkdtemp(path.join(tmpdir(), 'gradient-preview-test-'));
+  testDirectory = await mkdtemp(path.join(tmpdir(), 'gradient preview test-'));
   process.env[tempVariable] = testDirectory;
 });
 async function change(id: string, value: string) {
@@ -69,6 +69,29 @@ test('Create marks specific invalid fields, retains inputs and sends the label t
   await change('color-0', '#ABC');
   await submit();
   assert.equal((state.pushes[0].props as { label: string }).label, 'Hero');
+});
+
+test('Create accepts clipboard text and preserves the stop when the clipboard is unavailable', async (context) => {
+  const read = context.mock.method(
+    Clipboard,
+    'readText',
+    async () => ' #abc\r\n',
+  );
+  await render(<CreateGradient />);
+  const paste = host('Action').find(
+    (node) => node.props.title === 'Paste Color 1',
+  )!;
+  await act(async () => paste.props.onAction());
+  assert.equal(field('color-0').props.value, '#ABC');
+  read.mock.mockImplementation(async () => 'invalid hex');
+  await act(async () => paste.props.onAction());
+  assert.equal(field('color-0').props.value, '#ABC');
+  read.mock.mockImplementation(async () => {
+    throw new Error('Access denied');
+  });
+  await act(async () => paste.props.onAction());
+  assert.equal(field('color-0').props.value, '#ABC');
+  assert.equal(state.toasts.at(-1)?.title, 'Could Not Read Clipboard');
 });
 
 test('label form stays open after cancellation or write failure, closes only on success', async () => {
@@ -130,10 +153,35 @@ test('Preview preserves established primary actions without duplicate shortcuts'
         ? ['Random (Any)', 'Random (2 Stops)']
         : ['Add Color Stop', 'Save Gradient'],
     );
-    const shortcuts = actions.flatMap((node) =>
-      node.props.shortcut ? [JSON.stringify(node.props.shortcut.macOS)] : [],
+    for (const platform of ['macOS', 'Windows']) {
+      const shortcuts = actions
+        .filter((node) => node.props.shortcut)
+        .map((node) => node.props.shortcut[platform]);
+      assert.ok(
+        shortcuts.every(
+          (binding) =>
+            binding?.modifiers[0] === (platform === 'macOS' ? 'cmd' : 'ctrl'),
+        ),
+      );
+      assert.equal(
+        new Set(shortcuts.map((binding) => JSON.stringify(binding))).size,
+        shortcuts.length,
+      );
+    }
+    for (const format of ['CSS', 'SwiftUI', 'Tailwind', 'SVG']) {
+      const content = (verb: string) =>
+        actions.find((node) => node.props.title === verb + ' ' + format)?.props
+          .content;
+      assert.ok(content('Copy'));
+      assert.equal(content('Paste'), content('Copy'));
+    }
+    assert.deepEqual(
+      actions.find((node) => node.props.title === 'Paste CSS')?.props.shortcut,
+      {
+        macOS: { modifiers: ['cmd', 'opt'], key: 'c' },
+        Windows: { modifiers: ['ctrl', 'alt'], key: 'c' },
+      },
     );
-    assert.equal(new Set(shortcuts).size, shortcuts.length);
     await act(async () => view.unmount());
   }
 });
@@ -408,6 +456,7 @@ test('Preview sends a bounded local image reference through repeated type and st
         );
         const url = markdown.match(/!\[[^\]]*\]\(<(file:[^>]+)>\)/)?.[1];
         assert.ok(url, 'Preview must reference a local PNG');
+        assert.match(url, /gradient%20preview%20test-/);
         const file = fileURLToPath(url);
         const bytes = await readFile(file);
         const image = PNG.sync.read(bytes);
