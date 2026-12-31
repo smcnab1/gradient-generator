@@ -83,6 +83,9 @@ test('Create accepts clipboard text and preserves the stop when the clipboard is
   )!;
   await act(async () => paste.props.onAction());
   assert.equal(field('color-0').props.value, '#ABC');
+  read.mock.mockImplementation(async () => 'invalid hex');
+  await act(async () => paste.props.onAction());
+  assert.equal(field('color-0').props.value, '#ABC');
   read.mock.mockImplementation(async () => {
     throw new Error('Access denied');
   });
@@ -164,6 +167,13 @@ test('Preview preserves established primary actions without duplicate shortcuts'
         new Set(shortcuts.map((binding) => JSON.stringify(binding))).size,
         shortcuts.length,
       );
+    }
+    for (const format of ['CSS', 'SwiftUI', 'Tailwind', 'SVG']) {
+      const content = (verb: string) =>
+        actions.find((node) => node.props.title === verb + ' ' + format)?.props
+          .content;
+      assert.ok(content('Copy'));
+      assert.equal(content('Paste'), content('Copy'));
     }
     assert.deepEqual(
       actions.find((node) => node.props.title === 'Paste CSS')?.props.shortcut,
